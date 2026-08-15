@@ -149,40 +149,38 @@
 
   <script>
     (() => {
-      const STORAGE_KEY = 'myWardrobeData_v1';
+      const STORAGE_KEY = 'myWardrobeData_v2';
+      const OLD_STORAGE_KEY = 'myWardrobeData_v1';
       const THEME_KEY = 'myWardrobeTheme_v1';
 
       const defaultCategories = [
         { id:'tshirts', name:'T-Shirts', group:'Vêtements', count:12, custom:false },
         { id:'chemises', name:'Chemises', group:'Vêtements', count:8, custom:false },
-        { id:'lacostes', name:'Lacostes', group:'Vêtements', count:5, custom:false },
+        { id:'polos', name:'Polos', group:'Vêtements', count:5, custom:false },
         { id:'pulls', name:'Pulls', group:'Vêtements', count:4, custom:false },
-        { id:'bomba', name:'Bomba', group:'Vêtements', count:5, custom:false },
-        { id:'goodluck', name:'Good Luck', group:'Vêtements', count:5, custom:false },
+        { id:'bombas', name:'Bombas', group:'Vêtements', count:3, custom:false },
         { id:'modnig', name:'Models Nigeria', group:'Vêtements', count:5, custom:false },
-        { id:'autmod', name:'Autres Models', group:'Vêtements', count:5, custom:false },
-        { id:'cargos', name:'Cargos', group:'Vêtements', count:3, custom:false },
+        { id:'gl', name:'Good Luck', group:'Vêtements', count:5, custom:false },
+        { id:'autvet', name:'Autres Vêtements', group:'Vêtements', count:5, custom:false },
         { id:'jeans', name:'Jeans', group:'Vêtements', count:7, custom:false },
+        { id:'cargos', name:'Cargos', group:'Vêtements', count:5, custom:false },
         { id:'pantalons', name:'Pantalons', group:'Vêtements', count:5, custom:false },
         { id:'shorts', name:'Shorts', group:'Vêtements', count:5, custom:false },
         { id:'jogging', name:'Jogging', group:'Vêtements', count:0, custom:false },
         { id:'sousvetements', name:'Sous-vêtements', group:'Vêtements', count:0, custom:false },
-
         { id:'sneakers', name:'Sneakers', group:'Chaussures', count:4, custom:false },
-        { id:'chaussures-habillees', name:'Chaussures habillées', group:'Chaussures', count:2, custom:false },
+        { id:'chaussures', name:'Chaussures', group:'Chaussures', count:2, custom:false },
         { id:'sandales', name:'Sandales', group:'Chaussures', count:0, custom:false },
-
         { id:'montres', name:'Montres', group:'Accessoires', count:3, custom:false },
-        { id:'casquettes', name:'Casquettes', group:'Accessoires', count:4, custom:false },
         { id:'chapeaux', name:'Chapeaux', group:'Accessoires', count:0, custom:false },
         { id:'lunettes', name:'Lunettes', group:'Accessoires', count:2, custom:false },
         { id:'ceintures', name:'Ceintures', group:'Accessoires', count:0, custom:false },
-
         { id:'sacs', name:'Sacs', group:'Autres', count:4, custom:false },
-        { id:'autres', name:'Autres', group:'Autres', count:0, custom:false }
+        { id:'sacoches', name:'Sacoches', group:'Autres', count:0, custom:false }
       ];
 
       let categories = loadData();
+      let draggedId = null;
       let currentEditValues = {};
       let toastTimer;
 
@@ -194,16 +192,21 @@
       const addOverlay = $('addOverlay');
 
       function loadData() {
-        try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-          if (Array.isArray(saved) && saved.length) {
-            return saved.map(c => ({
-              ...c,
-              count: Math.max(0, Number.isInteger(c.count) ? c.count : parseInt(c.count, 10) || 0)
-            }));
-          }
-        } catch (_) {}
-        return structuredClone(defaultCategories);
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (_) {}
+        if (!Array.isArray(saved) || !saved.length) {
+          try { saved = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY)); } catch (_) {}
+        }
+        if (!Array.isArray(saved) || !saved.length) {
+          saved = structuredClone(defaultCategories);
+        }
+        const result = saved.map(c => ({ ...c, count: Math.max(0, parseInt(c.count, 10) || 0) }));
+        const ids = new Set(result.map(c => c.id));
+        defaultCategories.forEach(c => {
+          if (!ids.has(c.id)) result.push(structuredClone(c));
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(result));
+        return result;
       }
 
       function saveData() {
@@ -225,6 +228,8 @@
         cards.innerHTML = '';
         categories.forEach((c, index) => {
           const article = document.createElement('article');
+          article.draggable = true;
+          article.dataset.id = c.id;
           article.className = 'card-in group relative min-h-[190px] overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-premium dark:border-slate-800 dark:bg-slate-900 dark:hover:shadow-darkpremium';
           article.style.animationDelay = `${Math.min(index * 35, 500)}ms`;
 
@@ -234,6 +239,7 @@
 
           article.innerHTML = `
             ${deleteButton}
+            <div class="absolute bottom-4 right-4 cursor-grab select-none text-slate-300 dark:text-slate-600" title="Glisser pour déplacer">⋮⋮</div>
             <div class="flex items-start justify-between">
               <div class="grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-sm font-bold text-slate-400 transition duration-300 group-hover:scale-105 dark:bg-slate-800 dark:text-slate-500">•</div>
               <span class="rounded-full bg-slate-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:bg-slate-950">${escapeHtml(c.group || 'Personnalisé')}</span>
@@ -249,6 +255,21 @@
               </div>
             </div>
           `;
+          article.addEventListener('dragstart', e => { draggedId = c.id; article.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); });
+          article.addEventListener('dragover', e => { e.preventDefault(); });
+          article.addEventListener('dragenter', e => { if (draggedId && draggedId !== c.id) article.classList.add('drag-over'); });
+          article.addEventListener('dragleave', e => { if (!article.contains(e.relatedTarget)) article.classList.remove('drag-over'); });
+          article.addEventListener('drop', e => {
+            e.preventDefault();
+            const from = categories.findIndex(x => x.id === draggedId);
+            const to = categories.findIndex(x => x.id === c.id);
+            if (from >= 0 && to >= 0 && from !== to) {
+              const moved = categories.splice(from, 1)[0];
+              categories.splice(to, 0, moved);
+              saveData(); render(); showToast('Ordre des catégories enregistré');
+            }
+          });
+          article.addEventListener('dragend', () => { draggedId = null; article.classList.remove('dragging'); cards.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')); });
           cards.appendChild(article);
         });
       }
